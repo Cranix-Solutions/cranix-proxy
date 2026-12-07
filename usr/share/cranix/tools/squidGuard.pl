@@ -12,7 +12,7 @@ my $job=shift;
 my $NAME=shift || 'default';
 
 my @Sources = ();
-my @Destinations = ();
+my @Destinations = ('in-addr');
 my @listsToRemove = ();
 
 sub readRoomSetting
@@ -21,7 +21,6 @@ sub readRoomSetting
 	my $source = "";
 	my $config = parse_config();
 	my $acls   = find_section($config,{ sectype => 'acl' });
-	my $allAllowed = {};
 	my $reply      = {};
 	my @ACLS = ();
         foreach my $acl (@{$acls->{members}})
@@ -228,6 +227,7 @@ sub apply
 				my @ACLS = ();
 				foreach my $key ( keys %{$reply->{acls}->{$source}} ) {
 					next if($key eq 'all' or $key eq 'none');
+					next if( not scalar(grep(/^$key$/,@Destinations)) );
 					#This acl will be removed
 					next if(grep(/$key/,@listsToRemove));
 					if( $reply->{acls}->{$source}->{all} eq "true" ) {
@@ -241,7 +241,7 @@ sub apply
 				}
 				print SG "\t$source {\n";
 				print SG "\t\tpass ".join(" ",@ACLS)."\n";
-				print SG "\t\tredirect ".'302:http://admin/cgi-bin/cranix-stop.cgi/?clientaddr=%a&clientname=%n&clientident=%i&srcclass='.$source.'&targetclass=OSSPositiveList&url=%u'."\n";
+				print SG "\t\tredirect ".'302:http://admin/cgi-bin/cranix-stop.cgi/?clientaddr=%a&clientname=%n&clientident=%i&srcclass='.$source.'&targetclass=CRXPositiveList&url=%u'."\n";
 				print SG "\t}\n";
 			}
 		}
@@ -253,6 +253,7 @@ sub apply
 		my @ACLS = ();
 		foreach my $key ( keys %{$reply->{acls}->{$source}} ) {
                         next if($key eq 'all' or $key eq 'none');
+			next if( not scalar(grep(/^$key$/,@Destinations)) );
 			if( $reply->{acls}->{$source}->{all} eq "true" ) {
 				push @ACLS, "!$key" if $reply->{acls}->{$source}->{$key} eq "false";
 			} else {
@@ -266,7 +267,7 @@ sub apply
 		}
 		print SG "\t$source {\n";
 		print SG "\t\tpass ".join(" ",@ACLS)."\n";
-		print SG "\t\tredirect ".'302:http://admin/cgi-bin/cranix-stop.cgi/?clientaddr=%a&clientname=%n&clientident=%i&srcclass='.$source.'&targetclass=OSSPositiveList&url=%u'."\n";
+		print SG "\t\tredirect ".'302:http://admin/cgi-bin/cranix-stop.cgi/?clientaddr=%a&clientname=%n&clientident=%i&srcclass='.$source.'&targetclass=CRXPositiveList&url=%u'."\n";
 		print SG "\t}\n";
 	}
 	foreach my $p ( @primaries )
@@ -277,7 +278,7 @@ sub apply
                 my @ACLS = ();
                 foreach my $key ( keys %{$reply->{acls}->{$p}} ) {
                         next if($key eq 'all' or $key eq 'none');
-                        #print $reply->{acls}->{$p}->{all}.",".$reply->{acls}->{$p}->{$key}."\n";
+			next if( not scalar(grep(/^$key$/,@Destinations)) );
                         if( $reply->{acls}->{$p}->{all} eq "true" ) {
                                 push @ACLS, "!$key" if $reply->{acls}->{$p}->{$key} eq "false";
                         } else {
@@ -882,7 +883,6 @@ elsif( $job eq "writeUserSource" )
 	}
 	close(OUT);
 	if( !grep(/$NAME/,@Sources) ) {
-		my $allAllowed = {};
 		my $reply      = {};
 		my $acls   = find_section($config,{ sectype => 'acl' });
 		foreach my $acl (@{$acls->{members}})
@@ -895,11 +895,6 @@ elsif( $job eq "writeUserSource" )
 				} else {
 					$reply->{acls}->{$source}->{$pass} = "true";
 				}
-			}
-			if( defined $reply->{acls}->{$source}->{all} ) {
-				$allAllowed->{$source} = "true";
-			} else {
-				$allAllowed->{$source} = "false";
 			}
 		}
 		$reply->{source} = $NAME;
@@ -917,7 +912,6 @@ elsif( $job eq "writeIpSource" )
 	}
 	close(OUT);
 	if( !grep(/$NAME/,@Sources) ) {
-		my $allAllowed = {};
 		my $reply      = {};
 		my $acls   = find_section($config,{ sectype => 'acl' });
 		foreach my $acl (@{$acls->{members}})
@@ -930,11 +924,6 @@ elsif( $job eq "writeIpSource" )
 				} else {
 					$reply->{acls}->{$source}->{$pass} = "true";
 				}
-			}
-			if( defined $reply->{acls}->{$source}->{all} ) {
-				$allAllowed->{$source} = "true";
-			} else {
-				$allAllowed->{$source} = "false";
 			}
 		}
 		$reply->{source} = $NAME;
@@ -953,7 +942,6 @@ elsif( $job eq "writePositiveList" )
 	}
 	close(OUT);
 	if( !grep(/$NAME/,@Destinations) ) {
-		my $allAllowed = {};
 		my $reply      = {};
 		my $acls   = find_section($config,{ sectype => 'acl' });
 		foreach my $acl (@{$acls->{members}})
@@ -967,11 +955,6 @@ elsif( $job eq "writePositiveList" )
 					$reply->{acls}->{$source}->{$pass} = "true";
 				}
 			}
-			if( defined $reply->{acls}->{$source}->{all} ) {
-				$allAllowed->{$source} = "true";
-			} else {
-				$allAllowed->{$source} = "false";
-			}
 		}
 		$reply->{destination} = $NAME;
 		apply($reply);
@@ -983,7 +966,6 @@ elsif( $job eq "writeJson" )
 {
 	my $config = parse_config();
 	my $acls   = find_section($config,{ sectype => 'acl' });
-	my $allAllowed = {};
 	my $reply      = {};
 	my $var = do { local $/; <> };
 	my $readAcls = decode_json($var);
@@ -997,11 +979,6 @@ elsif( $job eq "writeJson" )
 			} else {
 				$reply->{acls}->{$source}->{$pass} = "true";
 			}
-		}
-		if( defined $reply->{acls}->{$source}->{all} ) {
-			$allAllowed->{$source} = "true";
-		} else {
-			$allAllowed->{$source} = "false";
 		}
         }
 	foreach my $acl ( @$readAcls )
@@ -1019,7 +996,6 @@ elsif( $job eq "write" )
 {
 	my $config = parse_config();
 	my $acls   = find_section($config,{ sectype => 'acl' });
-	my $allAllowed = {};
 	my $reply      = {};
         foreach my $acl (@{$acls->{members}})
         {
@@ -1031,11 +1007,6 @@ elsif( $job eq "write" )
 			} else {
 				$reply->{acls}->{$source}->{$pass} = "true";
 			}
-		}
-		if( defined $reply->{acls}->{$source}->{all} ) {
-			$allAllowed->{$source} = "true";
-		} else {
-			$allAllowed->{$source} = "false";
 		}
         }
 	while(<>)
